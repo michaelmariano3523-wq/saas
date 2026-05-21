@@ -1,4 +1,4 @@
-import { db } from '../firebase';
+﻿import { db } from '../firebase';
 import { doc, getDoc, setDoc, collection, getDocs } from 'firebase/firestore';
 
 export interface EmailConfig {
@@ -127,10 +127,10 @@ export async function sendEmail(to: string, templateType: string, variables: Rec
 export const defaultTemplates: Omit<EmailTemplate, 'id'>[] = [
   {
     type: 'welcome',
-    subject: 'Bem-vindo à Kernel Barber SaaS, {{name}}!',
+    subject: 'Bem-vindo à Kernel Beauty SaaS, {{name}}!',
     body: `Olá {{name}},
 
-Bem-vindo à Kernel Barber SaaS! Sua conta foi criada com sucesso.
+Bem-vindo à Kernel Beauty SaaS! Sua conta foi criada com sucesso.
 
 Detalhes da sua assinatura:
 - Plano: {{plan}}
@@ -139,13 +139,13 @@ Detalhes da sua assinatura:
 
 Acesse agora: {{login_url}}
 
-Equipe Kernel Barber`,
+Equipe Kernel Beauty`,
     variables: ['name', 'plan', 'price', 'status', 'login_url'],
     isActive: true
   },
   {
     type: 'password_reset',
-    subject: 'Recuperação de Senha - Kernel Barber',
+    subject: 'Recuperação de Senha - Kernel Beauty',
     body: `Olá {{name}},
 
 Você solicitou a recuperação de senha. Clique no link abaixo para redefinir:
@@ -168,13 +168,13 @@ Sua assinatura do plano {{plan}} foi confirmada com sucesso.
 Valor: {{price}}/mês
 Próxima cobrança: {{next_billing_date}}
 
-Obrigado por escolher a Kernel Barber!`,
+Obrigado por escolher a Kernel Beauty!`,
     variables: ['name', 'plan', 'price', 'next_billing_date'],
     isActive: true
   },
   {
     type: 'payment_failed',
-    subject: 'Falha no Pagamento - Kernel Barber',
+    subject: 'Falha no Pagamento - Kernel Beauty',
     body: `Olá {{name}},
 
 Houve uma falha ao processar seu pagamento do plano {{plan}}.

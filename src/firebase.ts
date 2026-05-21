@@ -1,6 +1,6 @@
 import { initializeApp } from 'firebase/app';
 import { getAuth, signInWithEmailAndPassword, createUserWithEmailAndPassword, signOut, onAuthStateChanged } from 'firebase/auth';
-import { getFirestore, doc, getDocFromServer, setDoc, serverTimestamp } from 'firebase/firestore';
+import { getFirestore, doc, getDocFromServer, setDoc, serverTimestamp, getDocs, collection, updateDoc } from 'firebase/firestore';
 import firebaseConfig from '../firebase-applet-config.json';
 
 const app = initializeApp(firebaseConfig);
@@ -39,6 +39,71 @@ export const createUserDocument = async (user: any, additionalData: any = {}) =>
       await setDoc(userRef, { shopId: user.uid }, { merge: true });
       console.log('Updated user with shopId:', user.uid);
     }
+  }
+
+  // Auto-create shop document if it doesn't exist
+  await createShopIfNotExists(user);
+};
+
+// Auto-create shop document with user's UID
+export const createShopIfNotExists = async (user: any) => {
+  if (!user?.uid) return;
+  
+  try {
+    const shopRef = doc(db, 'shops', user.uid);
+    const shopSnap = await getDocFromServer(shopRef);
+    
+    if (!shopSnap.exists()) {
+      await setDoc(shopRef, {
+        name: 'Minha Barbearia',
+        ownerId: user.uid,
+        uid: user.uid,
+        email: user.email,
+        status: 'active',
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp()
+      });
+      console.log('Shop auto-created for user:', user.uid);
+    }
+  } catch (error) {
+    console.error('Error creating shop:', error);
+  }
+};
+
+// Ensure shop document exists - simplified to not block app
+export const ensureShopExists = async (user: any) => {
+  if (!user?.uid) return null;
+  
+  try {
+    // Just ensure user has a shop with correct ownerId
+    const shopRef = doc(db, 'shops', user.uid);
+    const shopSnap = await getDocFromServer(shopRef);
+    
+    if (!shopSnap.exists()) {
+      await setDoc(shopRef, {
+        name: 'Minha Barbearia',
+        ownerId: user.uid,
+        uid: user.uid,
+        email: user.email,
+        status: 'active',
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp()
+      });
+      console.log('Created shop for user:', user.uid);
+    } else {
+      const data = shopSnap.data();
+      if (!data.ownerId || !data.uid) {
+        await updateDoc(shopRef, {
+          ownerId: user.uid,
+          uid: user.uid,
+          updatedAt: serverTimestamp()
+        });
+      }
+    }
+    return user.uid;
+  } catch (error) {
+    console.error('Error ensuring shop exists:', error);
+    return user.uid; // Return uid anyway so app can try to work
   }
 };
 

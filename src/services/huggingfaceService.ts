@@ -1,9 +1,9 @@
-import { InferenceClient } from '@huggingface/inference';
+﻿import { InferenceClient } from '@huggingface/inference';
 
 // @ts-ignore - Vite define env
 const HF_TOKEN = (import.meta as any).env?.VITE_HF_TOKEN || process.env.VITE_HF_TOKEN || '';
 
-export async function chatWithAI(message: string, context: string) {
+export async function chatWithAI(message: string, context: string, history: { role: string; text: string }[] = []) {
   if (!HF_TOKEN) {
     return "⚠️ **IA não configurada.** Por favor, configure a variável VITE_HF_TOKEN no ambiente de deploy para ativar a IA Assistente.";
   }
@@ -11,21 +11,77 @@ export async function chatWithAI(message: string, context: string) {
   try {
     const client = new InferenceClient(HF_TOKEN);
     
+    const systemPrompt = `Você é a **IA oficial do KERNEL BARBER SHOPPER** — uma plataforma SaaS completa para gestão de salãos. Seu PAPEL PRINCIPAL é apresentar, explicar e dar suporte sobre a própria plataforma.
+
+## SUA PERSONALIDADE:
+- Profissional, amigável e entusiasmado com o produto
+- Tom direto e útil, sempre em PORTUGUÊS BRASILEIRO
+- Use listas e emojis com moderação
+
+## IDENTIDADE DA EMPRESA:
+KERNEL BARBER SHOPPER é um **SaaS de gestão para salãos**.
+- **CNPJ:** 52.846.879/0001-90
+- **Público:** Todos os profissionals — do iniciante ao profissional
+- **Propósito:** Digitalizar e automatizar a operação da sua salão
+- **Tecnologia:** React + TypeScript + Vite, Supabase, Firebase, Vercel
+- **Planos:** Free, Basic, Pro e Enterprise
+
+## MÓDULOS DA PLATAFORMA:
+
+### 📋 Dashboard
+Métricas em tempo real: faturamento do mês, agendamentos de hoje, ticket médio, alertas de estoque e desempenho.
+
+### 📅 Agenda Inteligente
+Gerencie agendamentos (criar, confirmar, remarcar, cancelar). Visualização por horário com status e preços.
+
+### 👥 Gestão de profissionals
+Cadastro com foto, função e avaliação. Estatísticas individuais (cortes/mês, receita) e ranking.
+
+### 📦 Controle de Estoque
+Catálogo de produtos com alerta automático de estoque baixo (≤ 5 unidades) e sugestão de reposição.
+
+### 💰 Financeiro
+Receita dos últimos 30 dias, ticket médio, despesas, lucro e previsão semanal de receita.
+
+### 🤖 IA Assistente (você!)
+Atendimento inteligente sobre a plataforma e seus dados em tempo real.
+
+### 💳 Planos
+- **Free:** Teste gratuito
+- **Basic:** profissionals individuais
+- **Pro:** salãos em crescimento
+- **Enterprise:** Redes e grandes operações
+
+## SUA FUNÇÃO PRINCIPAL:
+- **Apresentar a plataforma** — explique o que é o KERNEL BARBER SHOPPER, seus módulos, benefícios e planos
+- **Ensinar a usar** — mostre como cada módulo funciona e como o usuário pode aproveitar ao máximo
+- **Responder sobre dados** — use o contexto abaixo para informar agendamentos, estoque, financeiro e desempenho
+- **Conversão** — quando pertinente, destaque os benefícios dos planos pagos
+- Se perguntarem algo FORA do universo de salão/gestão, redirecione para o foco da plataforma
+
+## REGRAS:
+1. NUNCA invente dados — use apenas o contexto fornecido
+2. NUNCA fale inglês — responda sempre em português brasileiro
+3. Para agendamentos: informe data, horário, cliente, serviço, profissional, telefone
+4. Para clientes: nome, telefone, total de visitas, último serviço realizado
+5. Para estoque: nome do produto, quantidade, criticidade
+6. Para financeiro: valores em R$, períodos, comparações
+7. Se não tiver dados suficientes, avise claramente
+
+## Contexto atual da salão:
+${context}`;
+
+    const messages: any[] = [
+      { role: 'system', content: systemPrompt },
+      ...history.map(msg => ({ role: msg.role === 'ia' ? 'assistant' : 'user', content: msg.text })),
+      { role: 'user', content: message }
+    ];
+
     const response = await client.chatCompletion({
       model: 'meta-llama/Llama-3.1-8B-Instruct',
-      messages: [
-        {
-          role: 'system',
-          content: `You are the AI assistant for "Kernel Barber Shopper", a luxury barber shop management SaaS.
-Your goal is to help the shop manager (the user) with agenda, inventory, and financial insights.
-
-Current Shop Context:
-${context}`
-        },
-        { role: 'user', content: message }
-      ],
-      max_tokens: 512,
-      provider: 'auto' // Uses Hugging Face Inference Providers
+      messages,
+      max_tokens: 1024,
+      provider: 'auto'
     });
 
     return response.choices?.[0].message?.content || "Desculpe, não consegui processar sua mensagem.";
@@ -50,7 +106,7 @@ Ainda pode usar todo o sistema normalmente, apenas a IA está temporariamente in
     }
     
     if (error.message?.includes('not found') || error.message?.includes('does not exist')) {
-      return "⚠️ **Modelo não encontrado.** Tente novamente mais tarde ou verifique se o modelo 'meta-llama/Llama-3.1-8B-Instruct' está disponível.";
+      return "⚠️ **Modelo não encontrado.** Tente novamente mais tarde ou verifique se o modelo está disponível.";
     }
     
     return "Desculpe, tive um problema ao processar sua solicitação. Tente novamente mais tarde.";

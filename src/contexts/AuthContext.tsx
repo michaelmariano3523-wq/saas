@@ -1,22 +1,14 @@
 import React, { createContext, useContext, useEffect, useState } from 'react';
-import {
-  User,
-  onAuthStateChanged,
-  signOut
-} from 'firebase/auth';
-import { auth, loginWithEmail, registerWithEmail, createUserDocument } from '../firebase';
-import { doc, getDoc } from 'firebase/firestore';
-import { db } from '../firebase';
+import { User } from '@supabase/supabase-js';
+import { supabase, createUserDocument, onAuthStateChange } from '../services/supabaseClient';
 
 interface AuthContextType {
   user: User | null;
   isAdmin: boolean;
-  userData: any | null;
   loading: boolean;
   login: (email: string, password: string) => Promise<void>;
   register: (email: string, password: string) => Promise<void>;
   logout: () => Promise<void>;
-  checkAdminStatus: () => Promise<boolean>;
 }
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
@@ -24,91 +16,51 @@ const AuthContext = createContext<AuthContextType | undefined>(undefined);
 export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
   const [isAdmin, setIsAdmin] = useState(false);
-  const [userData, setUserData] = useState<any | null>(null);
   const [loading, setLoading] = useState(true);
 
-  const checkAdminStatus = async (userObj?: any): Promise<boolean> => {
-    const currentUser = userObj || user;
-    if (!currentUser?.uid) return false;
-    
-    // DIRECT CHECK: if email matches, always return true
-    if (currentUser.email === 'michaelmarianodasilva81@gmail.com') {
-      console.log('ADMIN: Email matches, forcing admin = true');
-      setIsAdmin(true);
-      setUserData({ role: 'admin', isAdmin: true, email: currentUser.email, shopId: currentUser.uid });
-      
-      // TEMPORARILY DISABLED FOR DEBUGGING
-      console.log('Admin doc creation DISABLED for debugging');
-      
-      return true;
-    }
-    
-    try {
-      const userDoc = await getDoc(doc(db, 'users', currentUser.uid));
-      if (userDoc.exists()) {
-        const data = userDoc.data();
-        setUserData(data);
-        const adminStatus = data.role === 'admin' || data.isAdmin === true;
-        setIsAdmin(adminStatus);
-        return adminStatus;
-      }
-      return false;
-    } catch (error) {
-      console.error('Error checking admin status:', error);
-      return false;
-    }
-  };
-
   useEffect(() => {
-    const unsubscribe = onAuthStateChanged(auth, async (currentUser) => {
-      setUser(currentUser);
-      if (currentUser) {
-        // Create user document if it doesn't exist (this also sets shopId: user.uid)
-        await createUserDocument(currentUser);
+    const unsubscribe = onAuthStateChange(async (authUser) => {
+      setUser(authUser);
+      if (authUser) {
+        await createUserDocument(authUser);
         
-        // Fetch user data to get shopId
-        const userDoc = await getDoc(doc(db, 'users', currentUser.uid));
-        if (userDoc.exists()) {
-          const data = userDoc.data();
-          // Ensure shopId is valid
-          const validShopId = data.shopId && data.shopId !== 'undefined' ? data.shopId : currentUser.uid;
-          setUserData({ ...data, shopId: validShopId });
-          console.log('User data loaded with shopId:', validShopId);
-        } else {
-          // If user doc doesn't exist yet, use uid as shopId
-          setUserData({ shopId: currentUser.uid, email: currentUser.email });
-          console.log('No user doc, using uid as shopId:', currentUser.uid);
+        if (authUser.email === 'michaelmarianodasilva81@gmail.com') {
+          setIsAdmin(true);
         }
-        
-        await checkAdminStatus(currentUser);
       } else {
         setIsAdmin(false);
-        setUserData(null);
       }
       setLoading(false);
     });
+
     return unsubscribe;
   }, []);
 
   const login = async (email: string, password: string) => {
-    await loginWithEmail(email, password);
+    const { error } = await supabase.auth.signInWithPassword({ email, password });
+    if (error) throw error;
   };
 
   const register = async (email: string, password: string) => {
-    await registerWithEmail(email, password);
+    const { error } = await supabase.auth.signUp({ email, password });
+    if (error) throw error;
   };
 
-  const logout = () => signOut(auth);
+  const logout = async () => {
+    await supabase.auth.signOut();
+  };
 
   return (
-    <AuthContext.Provider value={{ user, isAdmin, userData, loading, login, register, logout, checkAdminStatus }}>
+    <AuthContext.Provider value={{ user, isAdmin, loading, login, register, logout }}>
       {children}
     </AuthContext.Provider>
   );
 }
 
-export const useAuth = () => {
+export function useAuth() {
   const context = useContext(AuthContext);
-  if (!context) throw new Error('useAuth must be used within AuthProvider');
+  if (context === undefined) {
+    throw new Error('useAuth must be used within an AuthProvider');
+  }
   return context;
-};
+}
